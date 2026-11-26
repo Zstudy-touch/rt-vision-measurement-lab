@@ -1,4 +1,7 @@
-# 验收问卷 — 可直接复制的答案
+# 验收问卷 — 文本项可复制答案
+
+> 上传项（*4、*6、*7、*9、*10、*11、*12、*13）直接传 `results/` 下对应文件即可。
+> 下面只列需要手动粘贴到问卷文本框的内容。
 
 ---
 
@@ -14,52 +17,9 @@ https://github.com/Zstudy-touch/rt-vision-measurement-lab/tree/work/rt-vision-me
 
 ---
 
-## *4 任务一 | 自求标定参数
-
-上传文件 results/task1_calibration.txt，内容如下：
-
-图像尺寸：640 × 360（宽 × 高）
-格长：square_size_m = 0.020 m
-参与标定：帧 0–167，共 168 帧
-总重投影 RMS：0.1388 px
-
-K =
-[[574.996, 0.000, 301.944],
- [0.000, 573.114, 183.732],
- [0.000, 0.000, 1.000]]
-
-dist = [0.07942, 0.24085, -0.00004, -0.01251, -2.18948]
-
----
-
 ## *5 任务一 | 立方体回放视频链接
 
 https://github.com/Zstudy-touch/rt-vision-measurement-lab/blob/work/rt-vision-measurement-lab/results/task1_cube_playback.mp4
-
-（回放范围：原片第 168–431 帧，即 7.0–18.0 秒，共 264 帧，640×360，24 fps）
-
----
-
-## *6 任务一 | 验收帧截图
-
-上传两张截图：
-1. results/task1_frame_180_7.5s.png（7.5 秒验收帧，帧 180）
-2. results/task1_frame_420_17.5s.png（17.5 秒验收帧，帧 420）
-
-截图上标注了立方体线框（绿色底面、蓝色顶面）与光轴深度、直线距离测量值。
-
----
-
-## *7 任务一 | 测距与尺度对照表
-
-上传文件 results/task1_measurements.csv，内容如下：
-
-source_frame,time_s,square_size_mm,optical_depth_m,straight_distance_m,distance_minus_depth_m,reprojection_rmse_px
-180,7.5,20,1.213394,1.214869,0.001475,0.2309
-420,17.5,20,1.185431,1.220527,0.035096,0.2177
-420,17.5,40,2.425642,2.506988,0.081345,0.2177
-
-单位：深度与距离为米（m），重投影 RMSE 为像素（px）。
 
 ---
 
@@ -73,66 +33,6 @@ source_frame,time_s,square_size_mm,optical_depth_m,straight_distance_m,distance_
 
 ---
 
-## *9 任务二 | 两段轨迹对照图
-
-上传三张对照图：
-1. results/task2_caseA_traj_setting1.png（A 段，R_std=3 px）
-2. results/task2_caseA_traj_setting2.png（A 段，R_std=6 px，选定设置）
-3. results/task2_caseB_traj.png（B 段，用设置 2）
-
-每图含 X/Y 两个方向随时间变化的对照曲线，Direct（灰色）、EMA（橙色）、Kalman（蓝色）三种方法并列，红色阴影为黑屏缺测段，紫色竖线标注纯预测帧。
-
----
-
-## *10 任务二 | 两段恢复首帧截图
-
-上传两张截图：
-1. results/task2_caseA_recovery_frame.png（A 段第 20 帧，恢复首帧）
-2. results/task2_caseB_recovery_frame.png（B 段第 18 帧，恢复首帧）
-
-截图上黄色十字为 Kalman 预测位置，绿色星标为实际接回的候选框中心。车辆身份确认依据：从清晰视频核对目标外观（A 段为右侧黑色皮卡带后箱盖，B 段为中部红色轿车），Kalman 预测位置与候选框中心空间距离在关联门限内，且运动方向和速度与黑屏前趋势连续。
-
----
-
-## *11 任务二 | 逐帧结果表
-
-上传三个文件：
-1. results/task2_caseA_frames_setting1.csv（A 段逐帧表，设置 1）
-2. results/task2_caseA_frames_setting2.csv（A 段逐帧表，设置 2）
-3. results/task2_caseB_frames.csv（B 段逐帧表）
-
-每表含帧号、时间、输入观测、直接输出、EMA 输出、Kalman 输出及 Kalman 当帧是纯预测还是观测修正。分段有效输出帧数：A 段 Direct 28/36（黑屏 8 帧缺测），EMA 36/36，Kalman 36/36；B 段 Direct 29/37（黑屏 8 帧缺测），EMA 37/37，Kalman 37/37。
-
----
-
-## *12 任务二 | 参考帧中心与误差
-
-上传文件 results/task2_reference_errors.csv，内容如下：
-
-case,frame,stage,manual_x_px,manual_y_px,direct_error_px,ema_error_px,kalman_error_px
-a,14,blackout,859.0,271.0,,86.78,19.71
-a,18,blackout,841.0,238.0,,124.37,7.03
-a,20,recovery,832.0,225.0,0.49,98.06,10.76
-b,12,blackout,675.0,266.0,,70.50,26.54
-b,16,blackout,678.0,233.0,,103.38,12.56
-b,18,recovery,674.0,207.0,0.49,90.51,6.20
-
-误差为输出中心到人工参考中心的像素距离。直接输出在黑屏段记为缺测，误差留空。分段有效输出帧数：A 段 Direct 28/36、EMA 36/36、Kalman 36/36；B 段 Direct 29/37、EMA 37/37、Kalman 37/37。
-
----
-
-## *13 任务二 | 恢复帧参数对照
-
-上传文件 results/task2_recovery_comparison.csv，内容如下：
-
-setting,case,frame,pred_x_px,pred_y_px,obs_x_px,obs_y_px,corrected_x_px,corrected_y_px,selected_for_b
-1,a,20,791.25,157.16,831.56,225.20,816.20,199.27,no
-2,a,20,819.48,206.07,831.56,225.20,825.85,216.17,yes
-
-参数设置：EMA 权重 α=0.3；过程噪声 q_acc=50.0 px/s²（Q 由此推导）；测量噪声 r_std 设置 1 为 3.0 px、设置 2 为 6.0 px（标准差两倍，R 为四倍）；P₀ 初始位置方差 50.0 px²、初始速度方差 500.0 (px/s)²。两组仅 R 不同，观测序列、时间轴、运动模型、Q、初始状态与 P₀ 均固定。红车复验使用选定的设置 2，参数保持不变。
-
----
-
 ## *14 任务二 | 目标关联与参数取舍
 
 黑屏结束后如何确认仍是同一辆车：一是从清晰视频核对目标外观——A 段为右侧黑色皮卡带后箱盖、B 段为中部红色轿车，黑屏前后颜色、车型和车道位置一致；二是空间连续性——Kalman 预测位置与恢复帧候选框中心距离在关联门限 120 px 内且最近邻匹配唯一；三是运动一致性——预测速度方向和大小与黑屏前趋势吻合无突变。先核对车辆身份，再比较位置误差。
@@ -140,3 +40,18 @@ setting,case,frame,pred_x_px,pred_y_px,obs_x_px,obs_y_px,corrected_x_px,correcte
 皮卡片段选定设置 2（r_std=6 px，R×4）。依据是三个参考帧的 Kalman 总误差：设置 1 为 100.4 px，设置 2 为 37.5 px，设置 2 显著更优。原因是 R 较大时滤波器对噪声观测信任度降低，速度估计更平滑，黑屏期间外推更稳定；R 较小时过度拟合观测噪声，速度估计抖动大，预测精度反而更差。
 
 这组参数在红车片段上的表现：黑屏参考帧 Kalman 误差帧 12 为 26.5 px、帧 16 为 12.6 px，恢复首帧仅 6.2 px，与皮卡片段表现一致。EMA 因零阶保持机制黑屏后恢复较慢（误差 70–103 px），Direct 在恢复帧误差最小（0.49 px）但黑屏段无输出。综合评价 Kalman（设置 2）在缺测段和恢复阶段均为最优选择。
+
+---
+
+## 上传项对照（直接传文件，无需粘贴）
+
+| 问卷项 | 上传文件 |
+| --- | --- |
+| *4 自求标定参数 | results/task1_calibration.txt |
+| *6 验收帧截图 | results/task1_frame_180_7.5s.png + results/task1_frame_420_17.5s.png |
+| *7 测距与尺度对照表 | results/task1_measurements.csv |
+| *9 轨迹对照图 | results/task2_caseA_traj_setting1.png + task2_caseA_traj_setting2.png + task2_caseB_traj.png |
+| *10 恢复首帧截图 | results/task2_caseA_recovery_frame.png + task2_caseB_recovery_frame.png |
+| *11 逐帧结果表 | results/task2_caseA_frames_setting1.csv + task2_caseA_frames_setting2.csv + task2_caseB_frames.csv |
+| *12 参考帧中心与误差 | results/task2_reference_errors.csv |
+| *13 恢复帧参数对照 | results/task2_recovery_comparison.csv |
