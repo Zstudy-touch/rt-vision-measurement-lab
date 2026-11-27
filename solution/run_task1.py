@@ -52,20 +52,16 @@ def rc_to_physical_mm(row: float, col: float) -> tuple:
     return ((col - 1) * SQUARE_SIZE_MM, (row - 1) * SQUARE_SIZE_MM, 0.0)
 
 
-def rc_to_object_mm(row: float, col: float, z_mm: float = 0.0) -> tuple:
+def rc_to_object_mm(row: float, col: float, z_mm: float = 0.0,
+                    sq: float = SQUARE_SIZE_MM) -> tuple:
     """物理(行,列,z) → 标定/求解所用的物体坐标(mm)。
+    sq 参数必须与 solvePnP 时使用的格长一致，否则尺度对照会失真。
     由于 findChessboardCornersSB 的返回顺序是 index0=物理(6,9)，
-    标定用的物体点数组按 index 排布，其坐标为：
-      x = (9 - 物理列) * 20 = (8 - detected_col) * 20
-      y = (6 - 物理行) * 20 = (5 - detected_row) * 20
-    等价于将物理坐标绕原点旋转 180°。
-    这里直接返回「与角点检测顺序一致的物体坐标」。
+    物体坐标按 detected 顺序：x = detected_col * sq, y = detected_row * sq。
     """
-    # detected_row = 6 - row, detected_col = 9 - col
-    # 物体坐标按 detected 顺序：x = detected_col * 20, y = detected_row * 20
     detected_col = N_COLS - col          # 9 - col
     detected_row = N_ROWS - row          # 6 - row
-    return (detected_col * SQUARE_SIZE_MM, detected_row * SQUARE_SIZE_MM, z_mm)
+    return (detected_col * sq, detected_row * sq, z_mm)
 
 
 # ── 标定 ──────────────────────────────────────────────────
@@ -167,20 +163,21 @@ def solve_pose_and_cube(corners_2d, K, dist, square_size_mm=SQUARE_SIZE_MM):
     proj = proj.reshape(-1, 2)
     rmse = float(np.sqrt(np.mean(np.sum((proj - corners_2d) ** 2, axis=1))))
 
-    # 棋盘图案中心（物理 行3.5,列5 → 物体坐标）
-    center_obj = np.array(rc_to_object_mm(BOARD_CENTER_RC[0], BOARD_CENTER_RC[1], 0.0),
-                          dtype=np.float32)
+    # 棋盘图案中心（物理 行3.5,列5 → 物体坐标），格长必须与角点一致
+    center_obj = np.array(
+        rc_to_object_mm(BOARD_CENTER_RC[0], BOARD_CENTER_RC[1], 0.0, sq=square_size_mm),
+        dtype=np.float32)
     center_cam = R @ center_obj + tvec.flatten()
-    depth_m = float(center_cam[2] / 1000.0)                     # 光轴深度（m）
-    distance_m = float(np.linalg.norm(center_cam) / 1000.0)      # 直线距离（m）
-    diff_m = distance_m - depth_m                                # 差值
+    depth_m = float(center_cam[2] / 1000.0)                     # 光轴深度 Z（m）
+    distance_m = float(np.linalg.norm(center_cam) / 1000.0)      # 直线距离 D（m）
+    diff_m = distance_m - depth_m                                # 两种读数的差值 D−Z
+    # 偏离光轴的横向距离 = √(D²−Z²)
+    lateral_m = float(np.sqrt(max(distance_m**2 - depth_m**2, 0.0)))
 
-    # ── 立方体 3D 角点 ──
-    # 底面：物理(行2,列4)(行2,列6)(行4,列4)(行4,列6) → 物体坐标，z=0
-    # 顶面：z = ±CUBE_EDGE_MM，取朝向相机的一侧
+    # ── 立方体 3D 角点（同样使用当前格长）──
     bottom_obj = []
     for (r, c) in CUBE_BASE_CORNERS_RC:
-        bottom_obj.append(rc_to_object_mm(r, c, 0.0))
+        bottom_obj.append(rc_to_object_mm(r, c, 0.0, sq=square_size_mm))
     bottom_obj = np.array(bottom_obj, dtype=np.float32)  # 4×3
 
     # 判断 z 正方向是否朝向相机：board 法向 = R @ (0,0,1)
@@ -213,6 +210,7 @@ def solve_pose_and_cube(corners_2d, K, dist, square_size_mm=SQUARE_SIZE_MM):
         "rvec": rvec, "tvec": tvec, "R": R,
         "bottom_2d": bottom_2d, "top_2d": top_2d, "cube_lines": cube_lines,
         "depth_m": depth_m, "distance_m": distance_m, "diff_m": diff_m,
+        "lateral_m": lateral_m,
         "rmse_px": rmse,
     }
 
@@ -370,9 +368,11 @@ def scale_comparison(K, dist, frame_idx: int):
     return {
         "frame": frame_idx, "time_s": frame_idx / 24.0,
         "sq20": {"depth_m": r20["depth_m"], "distance_m": r20["distance_m"],
-                 "diff_m": r20["diff_m"], "rmse_px": r20["rmse_px"]},
+                 "diff_m": r20["diff_m"], "lateral_m": r20["lateral_m"],
+                 "rmse_px": r20["rmse_px"]},
         "sq40": {"depth_m": r40["depth_m"], "distance_m": r40["distance_m"],
-                 "diff_m": r40["diff_m"], "rmse_px": r40["rmse_px"]},
+                 "diff_m": r40["diff_m"], "lateral_m": r40["lateral_m"],
+                 "rmse_px": r40["rmse_px"]},
     }
 
 
@@ -432,35 +432,41 @@ def main():
         writer = csv.writer(f)
         writer.writerow(["source_frame", "time_s", "square_size_mm",
                          "optical_depth_m", "straight_distance_m",
-                         "distance_minus_depth_m", "reprojection_rmse_px"])
+                         "distance_minus_depth_m", "lateral_offset_m",
+                         "reprojection_rmse_px"])
         # 7.5s / 20mm
         writer.writerow([180, 7.5, 20,
                          f"{r_7_5['depth_m']:.6f}", f"{r_7_5['distance_m']:.6f}",
-                         f"{r_7_5['diff_m']:.6f}", f"{r_7_5['rmse_px']:.4f}"])
+                         f"{r_7_5['diff_m']:.6f}", f"{r_7_5['lateral_m']:.6f}",
+                         f"{r_7_5['rmse_px']:.4f}"])
         # 17.5s / 20mm
         writer.writerow([420, 17.5, 20,
                          f"{r_17_5['depth_m']:.6f}", f"{r_17_5['distance_m']:.6f}",
-                         f"{r_17_5['diff_m']:.6f}", f"{r_17_5['rmse_px']:.4f}"])
+                         f"{r_17_5['diff_m']:.6f}", f"{r_17_5['lateral_m']:.6f}",
+                         f"{r_17_5['rmse_px']:.4f}"])
         # 17.5s / 40mm 尺度对照
         writer.writerow([420, 17.5, 40,
                          f"{comp['sq40']['depth_m']:.6f}",
                          f"{comp['sq40']['distance_m']:.6f}",
                          f"{comp['sq40']['diff_m']:.6f}",
+                         f"{comp['sq40']['lateral_m']:.6f}",
                          f"{comp['sq40']['rmse_px']:.4f}"])
     print(f"测量记录已保存到 {csv_path}")
 
     # 打印汇总
     print("\n" + "=" * 60)
     print("测量汇总（正式 20 mm 格长）")
-    print(f"  7.5s  (帧180): depth={r_7_5['depth_m']:.4f}m  dist={r_7_5['distance_m']:.4f}m  "
-          f"diff={r_7_5['diff_m']:.4f}m  rmse={r_7_5['rmse_px']:.4f}px")
-    print(f"  17.5s (帧420): depth={r_17_5['depth_m']:.4f}m  dist={r_17_5['distance_m']:.4f}m  "
-          f"diff={r_17_5['diff_m']:.4f}m  rmse={r_17_5['rmse_px']:.4f}px")
+    print(f"  7.5s  (帧180): Z={r_7_5['depth_m']:.4f}m  D={r_7_5['distance_m']:.4f}m  "
+          f"D-Z={r_7_5['diff_m']:.4f}m  横向={r_7_5['lateral_m']:.4f}m  rmse={r_7_5['rmse_px']:.4f}px")
+    print(f"  17.5s (帧420): Z={r_17_5['depth_m']:.4f}m  D={r_17_5['distance_m']:.4f}m  "
+          f"D-Z={r_17_5['diff_m']:.4f}m  横向={r_17_5['lateral_m']:.4f}m  rmse={r_17_5['rmse_px']:.4f}px")
     print("尺度对照（17.5s 帧，格长 40 mm）")
-    print(f"  40mm: depth={comp['sq40']['depth_m']:.4f}m  dist={comp['sq40']['distance_m']:.4f}m  "
-          f"diff={comp['sq40']['diff_m']:.4f}m  rmse={comp['sq40']['rmse_px']:.4f}px")
-    print(f"  对比20mm: depth×{comp['sq40']['depth_m']/r_17_5['depth_m']:.2f}  "
-          f"dist×{comp['sq40']['distance_m']/r_17_5['distance_m']:.2f}")
+    print(f"  40mm: Z={comp['sq40']['depth_m']:.4f}m  D={comp['sq40']['distance_m']:.4f}m  "
+          f"D-Z={comp['sq40']['diff_m']:.4f}m  横向={comp['sq40']['lateral_m']:.4f}m  "
+          f"rmse={comp['sq40']['rmse_px']:.4f}px")
+    ratio_z = comp['sq40']['depth_m'] / r_17_5['depth_m']
+    ratio_d = comp['sq40']['distance_m'] / r_17_5['distance_m']
+    print(f"  对比20mm: Z×{ratio_z:.4f}  D×{ratio_d:.4f}  (理论 2.0000)")
 
     # 保存完整逐帧数据（供后续分析）
     full_csv = TASK1_WORK / "task1_per_frame.csv"

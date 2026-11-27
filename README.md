@@ -46,9 +46,9 @@ python -m lab.check_inputs
 ### 复跑命令
 
 ```bash
-python work/task1/run_task1.py                                        # 默认参数
-python work/task1/run_task1.py --start 168 --stop 432                 # 指定回放段
-python work/task1/run_task1.py --calib-start 0 --calib-stop 168       # 指定标定段
+python solution/run_task1.py                                        # 默认参数
+python solution/run_task1.py --start 168 --stop 432                 # 指定回放段
+python solution/run_task1.py --calib-start 0 --calib-stop 168       # 指定标定段
 ```
 
 ### 标定结果
@@ -76,7 +76,7 @@ python work/task1/run_task1.py --calib-start 0 --calib-stop 168       # 指定�
 | `results/task1_measurements.csv` | 测距与尺度对照表 |
 | `results/task1_frame_180_7.5s.png` | 7.5 s 验收帧截图 |
 | `results/task1_frame_420_17.5s.png` | 17.5 s 验收帧截图 |
-| `work/task1/task1_cube_playback.mp4` | 立方体回放视频 |
+| `results/task1_cube_playback.mp4` | 立方体回放视频 |
 | `work/task1/calibration.npz` | 标定参数 NPZ |
 
 ---
@@ -90,8 +90,8 @@ python work/task1/run_task1.py --calib-start 0 --calib-stop 168       # 指定�
 ### 复跑命令
 
 ```bash
-python work/task2/run_task2.py                    # 两组R对照 + 红车复验
-python work/task2/run_task2.py --ema-alpha 0.3    # 自定义平滑权重
+python solution/run_task2.py                    # 两组R对照 + 红车复验 + 延长黑屏测试
+python solution/run_task2.py --ema-alpha 0.3    # 自定义平滑权重
 ```
 
 ### 参数设置

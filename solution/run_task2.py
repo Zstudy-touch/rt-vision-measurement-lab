@@ -64,38 +64,44 @@ class KalmanCV:
         p0_vel: 初始速度方差（(px/s)²）
         """
         self.dt = dt
+        self.q_acc = q_acc  # 保存用于动态构建 Q
         # 状态向量 [x, y, vx, vy]
         self.x = np.array([x0, y0, 0.0, 0.0], dtype=np.float64)
-        # 状态转移矩阵（常速模型）
-        self.F = np.array([
-            [1, 0, dt, 0],
-            [0, 1, 0,  dt],
-            [0, 0, 1,  0],
-            [0, 0, 0,  1],
-        ])
         # 观测矩阵（只观测位置）
         self.H = np.array([
             [1, 0, 0, 0],
             [0, 1, 0, 0],
-        ])
-        # 过程噪声协方差 Q（由加速度噪声推导）
-        q2 = q_acc ** 2
-        dt2, dt3, dt4 = dt**2, dt**3, dt**4
-        self.Q = q2 * np.array([
-            [dt4/4, 0,     dt3/2, 0],
-            [0,     dt4/4, 0,     dt3/2],
-            [dt3/2, 0,     dt2,   0],
-            [0,     dt3/2, 0,     dt2],
         ])
         # 测量噪声协方差 R
         self.R = (r_std ** 2) * np.eye(2)
         # 初始协方差 P₀
         self.P = np.diag([p0_pos, p0_pos, p0_vel, p0_vel])
 
-    def predict(self):
-        """纯预测一步（无观测时调用）。"""
-        self.x = self.F @ self.x
-        self.P = self.F @ self.P @ self.F.T + self.Q
+    def _build_FQ(self, dt):
+        """根据实际时间步长 dt 重建状态转移矩阵 F 和过程噪声 Q。"""
+        F = np.array([
+            [1, 0, dt, 0],
+            [0, 1, 0, dt],
+            [0, 0, 1,  0],
+            [0, 0, 0,  1],
+        ])
+        q2 = self.q_acc ** 2
+        dt2, dt3, dt4 = dt**2, dt**3, dt**4
+        Q = q2 * np.array([
+            [dt4/4, 0,     dt3/2, 0],
+            [0,     dt4/4, 0,     dt3/2],
+            [dt3/2, 0,     dt2,   0],
+            [0,     dt3/2, 0,     dt2],
+        ])
+        return F, Q
+
+    def predict(self, dt=None):
+        """预测一步。dt 为实际帧间时间（s），省略时用初始化步长。"""
+        if dt is None:
+            dt = self.dt
+        F, Q = self._build_FQ(dt)
+        self.x = F @ self.x
+        self.P = F @ self.P @ F.T + Q
         return self.x.copy()
 
     def update(self, zx, zy):
@@ -203,41 +209,39 @@ def run_tracking(case, frames, setting, ema_alpha=0.3):
     last_obs = (ox, oy)  # 最近一次观测（用于关联）
 
     for fi, f in enumerate(frames):
-        # 1. 确定当前帧观测（目标关联）
+        # 1. 计算实际帧间时间步长（用输入时间戳）
+        if fi > 0:
+            dt_actual = f.time_s - frames[fi - 1].time_s
+            dt_actual = max(dt_actual, 1e-6)  # 防止 dt=0
+        else:
+            dt_actual = DT
+
+        # 2. 卡尔曼预测（先预测得到预测位置，用于关联）
+        if fi > 0:
+            kf.predict(dt_actual)
+        kf_pred_x, kf_pred_y = kf.x[0], kf.x[1]  # 预测位置（修正前）
+
+        # 3. 目标关联：用卡尔曼预测位置做最近邻（而非上一次观测中心）
         obs_x, obs_y, obs_idx = None, None, None
         if not f.blackout and f.candidates:
-            # 用最近观测位置做关联（递推：只用当前及以前的信息）
-            pred_x, pred_y = last_obs
-            assoc = associate_target(f.candidates, pred_x, pred_y)
+            assoc = associate_target(f.candidates, kf_pred_x, kf_pred_y)
             if assoc is not None:
                 obs_x, obs_y, obs_idx = assoc
                 last_obs = (obs_x, obs_y)
 
-        # 2. 直接输出
+        # 4. 直接输出
         direct_x, direct_y = obs_x, obs_y  # 无观测时为 None（缺测）
 
-        # 3. 指数平滑
+        # 5. 指数平滑
         ema_x, ema_y = ema.update(obs_x, obs_y)
 
-        # 4. 卡尔曼（分离 predict 和 correct 状态）
-        kf_pred_state = None  # 纯预测状态（修正前）
-        if fi == 0:
-            if obs_x is not None:
-                kf_state = kf.update(obs_x, obs_y)
-                kf_mode = "corrected"
-            else:
-                kf_state = kf.x.copy()
-                kf_mode = "predict"
+        # 6. 卡尔曼修正（有观测时）
+        if obs_x is not None:
+            kf_state = kf.update(obs_x, obs_y)
+            kf_mode = "corrected"
         else:
-            if obs_x is not None:
-                kf.predict()
-                kf_pred_state = kf.x.copy()  # 记录修正前的预测状态
-                kf_state = kf.update(obs_x, obs_y)
-                kf_mode = "corrected"
-            else:
-                kf_state = kf.predict()
-                kf_pred_state = kf_state.copy()
-                kf_mode = "predict"
+            kf_state = kf.x.copy()
+            kf_mode = "predict"
 
         results.append({
             "frame": f.index, "time_s": f.time_s,
@@ -246,8 +250,7 @@ def run_tracking(case, frames, setting, ema_alpha=0.3):
             "direct_x": direct_x, "direct_y": direct_y,
             "ema_x": ema_x, "ema_y": ema_y,
             "kf_x": kf_state[0], "kf_y": kf_state[1],
-            "kf_pred_x": kf_pred_state[0] if kf_pred_state is not None else kf_state[0],
-            "kf_pred_y": kf_pred_state[1] if kf_pred_state is not None else kf_state[1],
+            "kf_pred_x": kf_pred_x, "kf_pred_y": kf_pred_y,
             "kf_mode": kf_mode,
             "n_candidates": len(f.candidates),
             "matched_idx": obs_idx,
@@ -381,8 +384,8 @@ def compute_reference_errors(case, results, manual_centers):
 
 
 # ── 恢复首帧截图 ──────────────────────────────────────────
-def capture_recovery_frame(case, rec_frame, results, out_path):
-    """在恢复首帧截图上标出接回的候选框。"""
+def capture_recovery_frame(case, rec_frame, results, out_path, frames=None):
+    """在恢复首帧截图上标出实际接回的候选框。frames 为帧数据（用于取精确框坐标）。"""
     cap = cv2.VideoCapture(str(INPUTS / f"{case}_clean.mp4"))
     cap.set(cv2.CAP_PROP_POS_FRAMES, rec_frame)
     ok, img = cap.read()
@@ -402,24 +405,79 @@ def capture_recovery_frame(case, rec_frame, results, out_path):
 
     h, w = img.shape[:2]
 
-    # 标注卡尔曼预测位置（黄色）
-    kf_x, kf_y = int(r["kf_x"]), int(r["kf_y"])
+    # 标注卡尔曼预测位置（黄色十字）
+    kf_x, kf_y = int(r["kf_pred_x"]), int(r["kf_pred_y"])
     cv2.drawMarker(img, (kf_x, kf_y), (0, 255, 255), cv2.MARKER_CROSS, 24, 2)
-    cv2.putText(img, f"KF ({kf_x},{kf_y})", (kf_x+10, kf_y-10),
+    cv2.putText(img, f"KF predict ({kf_x},{kf_y})", (kf_x+10, kf_y-10),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1)
 
-    # 标注接回的候选框（绿色矩形）
+    # 标注实际接回的候选框（绿色矩形框）+ 观测中心（绿色星标）
     if r["obs_x"] is not None:
         ox, oy = int(r["obs_x"]), int(r["obs_y"])
+        # 从帧数据取精确候选框
+        if frames and rec_frame < len(frames):
+            fdata = frames[rec_frame]
+            if r.get("matched_idx") is not None and r["matched_idx"] < len(fdata.candidates):
+                det = fdata.candidates[r["matched_idx"]]
+                x1, y1, x2, y2 = [int(v) for v in det.xyxy]
+                cv2.rectangle(img, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                cv2.putText(img, f"Matched box ({ox},{oy})", (x1, y1-8),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
         cv2.drawMarker(img, (ox, oy), (0, 255, 0), cv2.MARKER_STAR, 20, 2)
-        cv2.putText(img, f"Matched ({ox},{oy})", (ox+10, oy+15),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
 
     cv2.putText(img, f"Case {case.upper()} Frame {rec_frame} (recovery)", (10, 30),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(out_path), img)
     print(f"  恢复首帧截图: {out_path}")
+
+
+# ── 延长黑屏测试 ─────────────────────────────────────────
+def run_extended_blackout_test(selected_setting, ema_alpha=0.3):
+    """把 B 段红车黑屏从 8 帧（10-17）延长到 13 帧（10-22），恢复帧=23。
+    验证修正后的关联逻辑能在更长缺测后仍接回红车而非下方皮卡。
+    """
+    from lab.inputs import vehicle_case_files, vehicle_frames
+
+    print("\n" + "=" * 60)
+    print("延长黑屏测试：红车 B 段 8 帧 → 13 帧")
+    folder = vehicle_case_files("b")
+    frames = vehicle_frames("b", folder)
+
+    # 修改帧数据：帧 10-22 设为黑屏且清空候选框
+    ext_frames = []
+    for f in frames:
+        if 10 <= f.index <= 22:
+            ext_frames.append(type(f)(
+                f.index, f.source_index, f.time_s, True, ()  # blackout=True, no candidates
+            ))
+        else:
+            ext_frames.append(f)
+
+    # 运行追踪
+    results = run_tracking("b", ext_frames, selected_setting, ema_alpha)
+
+    # 检查恢复帧（23）关联结果
+    rec = 23
+    r23 = next((r for r in results if r["frame"] == rec), None)
+    if r23 and r23["obs_x"] is not None:
+        print(f"\n  恢复帧 {rec}: 接回候选中心=({r23['obs_x']:.1f},{r23['obs_y']:.1f})")
+        # 红车应在画面中部（x≈670, y≈200），下方皮卡在（x≈700, y≈450）
+        if r23["obs_y"] < 350:
+            print(f"  ✓ 正确接回红车（y={r23['obs_y']:.0f} < 350，在画面中部）")
+        else:
+            print(f"  ✗ 误接了下方车辆（y={r23['obs_y']:.0f} ≥ 350）")
+    else:
+        print(f"\n  恢复帧 {rec}: 未关联到候选框")
+
+    # 保存延长黑屏逐帧表
+    write_frame_table("b", results, RESULTS / "task2_caseB_extended_frames.csv")
+
+    # 保存延长黑屏轨迹图
+    plot_trajectory("b", results, f"Extended blackout (13 frames, R_std={selected_setting['r_std']}px)",
+                    RESULTS / "task2_caseB_extended_traj.png")
+
+    return results
 
 
 # ── 主入口 ────────────────────────────────────────────────
@@ -484,7 +542,7 @@ def main():
 
     # 恢复首帧截图
     capture_recovery_frame("a", rec_a, results_a1,
-                           RESULTS / "task2_caseA_recovery_frame.png")
+                           RESULTS / "task2_caseA_recovery_frame.png", frames_a)
 
     # 选择设置（根据参考帧误差）：比较设置1和设置2的 Kalman 总误差
     err1_total = sum(float(e["kalman_err"]) for e in errors_a1 if e["kalman_err"])
@@ -520,7 +578,7 @@ def main():
 
     # B 恢复首帧截图
     capture_recovery_frame("b", 18, results_b,
-                           RESULTS / "task2_caseB_recovery_frame.png")
+                           RESULTS / "task2_caseB_recovery_frame.png", frames_b)
 
     # ── 参考帧误差表 ──
     with (RESULTS / "task2_reference_errors.csv").open("w", encoding="utf-8", newline="") as f:
@@ -556,6 +614,9 @@ def main():
     print(f"选定参数: q_acc={selected_setting['q_acc']}, r_std={selected_setting['r_std']}, "
           f"p0_pos={selected_setting['p0_pos']}, p0_vel={selected_setting['p0_vel']}, "
           f"ema_alpha={args.ema_alpha}")
+
+    # ── 延长黑屏测试（红车 8→13 帧）──
+    run_extended_blackout_test(selected_setting, args.ema_alpha)
 
 
 if __name__ == "__main__":

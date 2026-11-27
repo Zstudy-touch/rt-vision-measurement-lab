@@ -1,4 +1,4 @@
-source_frame,time_s,square_size_mm,optical_depth_m,straight_distance_m,distance_minus_depth_m,reprojection_rmse_px
-180,7.5,20,1.213394,1.214869,0.001475,0.2309
-420,17.5,20,1.185431,1.220527,0.035096,0.2177
-420,17.5,40,2.425642,2.506988,0.081345,0.2177
+source_frame,time_s,square_size_mm,optical_depth_m,straight_distance_m,distance_minus_depth_m,lateral_offset_m,reprojection_rmse_px
+180,7.5,20,1.213394,1.214869,0.001475,0.059847,0.2309
+420,17.5,20,1.185431,1.220527,0.035096,0.290585,0.2177
+420,17.5,40,2.370862,2.441054,0.070192,0.581171,0.2177
