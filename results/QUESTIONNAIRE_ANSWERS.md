@@ -1,15 +1,29 @@
 # 验收问卷 — 文本项可复制答案
 
-> 上传项（*4、*6、*7、*9、*10、*11、*12、*13）直接传 `results/` 下对应文件即可。
-> 下面只列需要手动粘贴到问卷文本框的内容。
+> 文本填写项（*2、*3、*5、*8、*14）在下方，直接复制粘贴。
+> 上传项（*4、*6、*7、*9、*10、*11、*12、*13）对应文件在 `results/` 目录下，清单如下：
+
+| 问卷项 | 要传的文件（都在 results/ 目录） |
+| --- | --- |
+| *4 自求标定参数 | `results/task1_calibration.txt` |
+| *6 验收帧截图 | ① `results/task1_frame_180_7.5s.png` ② `results/task1_frame_420_17.5s.png` |
+| *7 测距与尺度对照表 | `results/task1_measurements.csv` |
+| *9 轨迹对照图 | ① `results/task2_caseA_traj_setting1.png` ② `results/task2_caseA_traj_setting2.png` ③ `results/task2_caseB_traj.png` |
+| *10 恢复首帧截图 | ① `results/task2_caseA_recovery_frame.png` ② `results/task2_caseB_recovery_frame.png` |
+| *11 逐帧结果表 | ① `results/task2_caseA_frames_setting1.csv` ② `results/task2_caseA_frames_setting2.csv` ③ `results/task2_caseB_frames.csv` |
+| *12 参考帧中心与误差 | `results/task2_reference_errors.csv` |
+| *13 恢复帧参数对照 | `results/task2_recovery_comparison.csv` |
 
 ---
 
 ## *2 个人 GitHub 工作分支链接
 
-https://github.com/Zstudy-touch/rt-vision-measurement-lab/tree/work/rt-vision-measurement-lab
+<https://github.com/Zstudy-touch/rt-vision-measurement-lab/tree/work/rt-vision-measurement-lab>
 
 ---
+
+|   |   |
+| - | - |
 
 ## *3 任务一 | 标定选帧与依据
 
@@ -17,11 +31,17 @@ https://github.com/Zstudy-touch/rt-vision-measurement-lab/tree/work/rt-vision-me
 
 ---
 
+|   |   |
+| - | - |
+
 ## *5 任务一 | 立方体回放视频链接
 
-https://github.com/Zstudy-touch/rt-vision-measurement-lab/blob/work/rt-vision-measurement-lab/results/task1_cube_playback.mp4
+<https://github.com/Zstudy-touch/rt-vision-measurement-lab/blob/work/rt-vision-measurement-lab/results/task1_cube_playback.mp4>
 
 ---
+
+|   |   |
+| - | - |
 
 ## *8 任务一 | 测距与重投影判断
 
@@ -32,6 +52,9 @@ https://github.com/Zstudy-touch/rt-vision-measurement-lab/blob/work/rt-vision-me
 像素回投（重投影）只能检验角点检测与投影模型的内部一致性，不能验证绝对物理距离的正确性。若要核验实际距离，需要一项独立的物理参考：用卷尺或激光测距仪实测相机到棋盘的距离，或用另一组已知尺寸的标定物交叉验证，或用双目立体视觉独立三角化。
 
 ---
+
+|   |   |
+| - | - |
 
 ## *14 任务二 | 目标关联与参数取舍
 
